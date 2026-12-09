@@ -1,15 +1,18 @@
 \begin{table}[htbp]
 \centering
-\caption{Theta-200M decoder cost per latent step and error of the anchored update for \code{gliner2.5-base-v1}. Decode: step~1 of Section~\ref{sec:backprop}; backward: step~4. Error: relative distance of $w_S(\Z_0+\delta)-w^0_S$ from its FP32 value for a random $\delta$ with standard deviation 0.01, which moves the weights by about 2\%. Times on the laptop GPU of Section~\ref{sec:hardware}. Preliminary: one interactive measurement.}
+\caption{Theta-200M decoder cost per latent step and error of the anchored update for \code{gliner2.5-base-v1}. Decode: step~1 of Section~\ref{sec:backprop}; backward: step~4. Error: relative distance of $w_S(\Z_0+\delta)-w^0_S$ from its FP32 value for a random $\delta$ with standard deviation 0.01, which moves the weights by about 1\%. Times on the laptop GPU of Section~\ref{sec:hardware}.}
 \label{tab:precision}
 \small
 \begin{tabular}{@{}lrlrrr@{}}
 \toprule
 Scope & Windows & Precision & Decode (s) & Backward (s) & Update error \\
 \midrule
-head + top 2 layers & 32 & FP32 & 6.56 & 15.05 & -- \\
-head + top 2 layers & 32 & TF32 & 3.65 & 10.15 & 8.9\% \\
-head + top 2 layers & 32 & bfloat16 & 1.93 & 4.58 & 56.1\% \\
+boundary head & 4 & FP32 & 0.92 & 2.16 & -- \\
+boundary head & 4 & TF32 & 0.57 & 1.78 & 5.0\% \\
+boundary head & 4 & bfloat16 & 0.30 & 0.69 & 70.9\% \\
+head + top layer & 18 & FP32 & 5.73 & 14.57 & -- \\
+head + top layer & 18 & TF32 & 3.11 & 12.06 & 4.4\% \\
+head + top layer & 18 & bfloat16 & 1.67 & 3.99 & 56.7\% \\
 \bottomrule
 \end{tabular}
 \end{table}
