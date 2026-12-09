@@ -141,14 +141,21 @@ def precision() -> None:
                     f"{r['decode_s']:.2f} & {r['backward_s']:.2f} & "
                     f"{'--' if r['precision'] == 'fp32' else fmt(100 * r['update_err_vs_fp32'], 1) + '\\%'} \\\\")
         summary.setdefault("precision", []).append(r)
-        macro(f"Prec{r['scope'].replace('+', '').replace('top1', 'Top').replace('head', 'Head')}{r['precision'].upper()}Step",
-              fmt(r["step_overhead_s"], 1))
+        name = "Prec" + {"head": "Head", "head+top1": "HeadTop", "head+top2": "HeadTopTwo"}[r["scope"]]
+        short = {"fp32": "FP", "tf32": "TF", "bf16": "BF"}[r["precision"]]
+        macro(f"{name}Windows", r["windows"])
+        macro(f"{name}{short}Step", fmt(r["step_overhead_s"], 1))
+        if r["precision"] != "fp32":
+            macro(f"{name}{short}Err", fmt(100 * r["update_err_vs_fp32"], 1))
+    moves = [100 * r["update_rel_to_w0"] for r in d["rows"] if r["precision"] == "fp32"]
+    macro("PrecMoveMin", fmt(min(moves), 1))
+    macro("PrecMoveMax", fmt(max(moves), 1))
     write("precision.tex", "\\begin{table}[htbp]\n\\centering\n"
           f"\\caption{{Theta-200M decoder cost per latent step and error of the anchored update for "
           f"\\code{{gliner2.5-base-v1}}. Decode: step~1 of Section~\\ref{{sec:backprop}}; backward: step~4. "
           f"Error: relative distance of $w_S(\\Z_0+\\delta)-w^0_S$ from its FP32 value for a random "
-          f"$\\delta$ with standard deviation {d['sigma']}, which moves the weights by about "
-          f"{100 * d['rows'][0]['update_rel_to_w0']:.0f}\\%. Times on the laptop GPU of Section~\\ref{{sec:hardware}}."
+          f"$\\delta$ with standard deviation {d['sigma']}, which moves the weights by "
+          f"{fmt(min(moves), 1)} to {fmt(max(moves), 1)}\\%. Times on the laptop GPU of Section~\\ref{{sec:hardware}}."
           f"{' Preliminary: one interactive measurement.' if d.get('preliminary') else ''}}}\n"
           "\\label{tab:precision}\n\\small\n\\begin{tabular}{@{}lrlrrr@{}}\n\\toprule\n"
           "Scope & Windows & Precision & Decode (s) & Backward (s) & Update error \\\\\n\\midrule\n" +

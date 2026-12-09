@@ -127,11 +127,13 @@ about $5\cdot10^{12}$ operations, roughly 30 times the extractor's own forward p
 batch of eight sentences (85 million non-embedding weights, about 1,000 tokens of text and
 schema).
 
-The cost grows linearly with the scope. With the top two encoder layers (32 windows) a step
-spends \PreTopTwoStepFP~s in the decoder in FP32, \PreTopTwoStepTF~s in TF32 and
-\PreTopTwoStepBF~s in bfloat16 on the test machine (Table~\ref{tab:precision}). The faster
-precisions distort the update by \PreTFErr\% and \PreBFErr\% respectively. By extrapolation,
-latent adaptation of the whole base checkpoint, about 370 windows, would take several
+The cost grows with the scope. The precision benchmark uses all 102 tensors of the head, which
+fill \PrecHeadWindows{} windows; adding the top encoder layer raises that to
+\PrecHeadTopWindows{} windows, and the decoder's part of a step from \PrecHeadFPStep~s to
+\PrecHeadTopFPStep~s in FP32 on the test machine (Table~\ref{tab:precision}). TF32 brings the
+larger scope down to \PrecHeadTopTFStep~s at an update error of \PrecHeadTopTFErr\%. bfloat16
+brings it to \PrecHeadTopBFStep~s, but distorts the update by \PrecHeadTopBFErr\%. By
+extrapolation, latent adaptation of the whole base checkpoint, about 370 windows, would take several
 minutes per step on this GPU, against well under a second for LoRA. Theta's encoder adds
 a one-time cost per scope, under three seconds for the head. The adapted scope itself is
 cheap to store: the latents of the head are 786,432 values, slightly fewer than its

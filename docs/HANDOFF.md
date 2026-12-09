@@ -78,14 +78,10 @@ conclusions can be finalised.
     Consider small multiples across Theta sizes.
   - RQ2 should use `results/tables/main.tex`, `speed.tex` and the learning curves under
     `results/curves/`, all written by `main_table()` in `scripts/aggregate.py`.
-- **Cost paragraph (`sec-results.tex`) and Numerical Precision paragraph (`sec-design.tex`):** both
-  still quote an interactive measurement on the head+top2 scope (`\PreTopTwoStep*`, `\PreTFErr`
-  = 9 %, `\PreBFErr` = 56 %). The real benchmark measures the head and head+top1 scopes:
-  - update error: TF32 4.4–5 %, bf16 57–71 %;
-  - head+top1, 18 windows, decode/backward in seconds: FP32 5.7/14.6, TF32 3.1/12.1,
-    bf16 1.7/4.0.
-
-  Switch the text to the `\Prec…` macros in `results/numbers.tex`.
+- **Precision and cost paragraphs** (`sec-design.tex` 3.6, `sec-results.tex` 5.3) now use the
+  `\Prec…` macros from `results/precision.json`. If `precision` is re-run on the new machine, check
+  that the wording ("TF32 only where FP32 would take too long", "several minutes per step") still
+  fits the new numbers. The `\PreTopTwo*`, `\PreTFErr` and `\PreBFErr` macros are no longer used.
 - **`sec-setup.tex` Hardware section:** it describes the laptop in power-saving mode. Update it.
 - **`sec-discussion.tex`, `sec-summary.tex` and the Conclusion:** the RQ2 statements are marked
   "provisional". Reword them from the final data and check every number.

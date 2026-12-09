@@ -156,8 +156,10 @@ cost in step 4), in addition to the extractor step itself.
 Fine-tuning moves weights by small amounts, and the anchored update in
 Equation~\eqref{eq:anchored} is a difference of two decoder outputs of much larger
 magnitude. Low-precision decoding can therefore swamp it. Table~\ref{tab:precision} measures
-this for a latent perturbation that moves the weights by about 2\%: TF32 matrix products
-distort the update by 9\%, bfloat16 autocast~\cite{bf16} by more than half. The experiments
+this for a random latent perturbation that moves the weights by \PrecMoveMin{} to
+\PrecMoveMax\%. TF32 matrix products distort the update by \PrecHeadTFErr\% for the boundary
+head and \PrecHeadTopTFErr\% for the head with the top encoder layer; bfloat16
+autocast~\cite{bf16} distorts it by \PrecHeadBFErr\% and \PrecHeadTopBFErr\%. The experiments
 therefore decode in full FP32 by default, and use TF32 only where FP32 would take too long
 (the \code{head+top1} scope). The extractor itself runs under bfloat16 autocast in every
 method, as \code{gliner2}'s trainer does.
