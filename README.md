@@ -80,6 +80,7 @@ Models are downloaded on first use.
 | `data/crossner_ai/` | The scenario's data, from `scripts/fetch_data.py` | no |
 | `runs/theta/` | Pipeline folders that link theta-1B and theta-3B to theta-200M's shared LAPE store | no |
 | `runs/sweep/`, `runs/main/` | One JSON record per run | yes |
+| `runs/smoke/`, `runs/test_recon/` | Records behind the preliminary draft: a 50-step comparison and a first reconstruction run | yes |
 | `runs/**/*.latents.pt` | Adapted latents of latent runs | no |
 | `runs/logs/` | Logs of `scripts/experiments.sh` | no |
 | `results/` | Aggregated tables, numbers, plot data and reconstruction records | yes |

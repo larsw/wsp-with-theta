@@ -2,12 +2,10 @@
 __pycache__/
 *.egg-info/
 data/
-# Run records (runs/sweep, runs/main: small JSON files) are versioned; latents, logs,
-# Theta pipeline links and scratch runs are not.
+# Run records (small JSON files under runs/) are versioned; latents, logs and Theta pipeline
+# links are not.
 runs/logs/
 runs/theta/
-runs/smoke/
-runs/test_recon/
 runs/**/*.pt
 docs/whitepaper/build/
 /build/

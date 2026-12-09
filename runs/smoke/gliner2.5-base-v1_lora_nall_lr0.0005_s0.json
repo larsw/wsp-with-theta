@@ -1,0 +1,116 @@
+{
+ "config": {
+  "method": "lora",
+  "scope": "head",
+  "model_id": "fastino/gliner2.5-base-v1",
+  "theta_id": "weightspacelabs/theta-200M",
+  "n_train": null,
+  "seed": 0,
+  "steps": 50,
+  "batch_size": 8,
+  "lr": 0.0005,
+  "encoder_lr": 1e-05,
+  "lora_r": 8,
+  "lora_alpha": 16.0,
+  "eval_every": 25,
+  "max_grad_norm": 1.0,
+  "threshold": 0.5,
+  "theta_amp": null,
+  "chunk_windows": 8,
+  "tag": ""
+ },
+ "trainable": 1706728,
+ "selected_weights": 185975316,
+ "curve": [
+  {
+   "step": 25,
+   "loss": 420.3121643066406,
+   "val_micro": 58.62745098039216,
+   "val_macro": 56.91758168154202,
+   "seconds": 10.009304523468018
+  },
+  {
+   "step": 50,
+   "loss": 337.7936181640625,
+   "val_micro": 62.17008797653959,
+   "val_macro": 60.25748669748261,
+   "seconds": 19.163164854049683
+  }
+ ],
+ "best_step": 50,
+ "best_val": {
+  "micro_f1": 62.17008797653959,
+  "macro_f1": 60.25748669748261,
+  "precision": 62.76315789473684,
+  "recall": 61.58812136862492,
+  "per_label": {
+   "algorithm": 57.27272727272727,
+   "conference": 51.46198830409357,
+   "country": 89.36170212765958,
+   "field": 69.79166666666666,
+   "location": 62.16216216216217,
+   "metric": 67.3992673992674,
+   "miscellaneous": 15.254237288135593,
+   "organisation": 67.54385964912281,
+   "person": 0.0,
+   "product": 60.97560975609756,
+   "programming language": 74.35897435897435,
+   "researcher": 82.03592814371258,
+   "task": 60.516605166051654,
+   "university": 85.47008547008545
+  },
+  "n_gold": 1549,
+  "n_pred": 1520
+ },
+ "test_at_best": {
+  "micro_f1": 61.74533479692646,
+  "macro_f1": 61.506168102630035,
+  "precision": 61.30790190735694,
+  "recall": 62.189054726368155,
+  "per_label": {
+   "algorithm": 51.559251559251564,
+   "conference": 62.433862433862444,
+   "country": 87.5,
+   "field": 68.13186813186812,
+   "location": 74.28571428571428,
+   "metric": 69.78021978021978,
+   "miscellaneous": 18.25726141078838,
+   "organisation": 72.66666666666667,
+   "person": 0.0,
+   "product": 56.85785536159602,
+   "programming language": 82.44274809160305,
+   "researcher": 75.25252525252525,
+   "task": 60.66838046272493,
+   "university": 81.25000000000001
+  },
+  "n_gold": 1809,
+  "n_pred": 1835
+ },
+ "test_final": {
+  "micro_f1": 61.74533479692646,
+  "macro_f1": 61.506168102630035,
+  "precision": 61.30790190735694,
+  "recall": 62.189054726368155,
+  "per_label": {
+   "algorithm": 51.559251559251564,
+   "conference": 62.433862433862444,
+   "country": 87.5,
+   "field": 68.13186813186812,
+   "location": 74.28571428571428,
+   "metric": 69.78021978021978,
+   "miscellaneous": 18.25726141078838,
+   "organisation": 72.66666666666667,
+   "person": 0.0,
+   "product": 56.85785536159602,
+   "programming language": 82.44274809160305,
+   "researcher": 75.25252525252525,
+   "task": 60.66838046272493,
+   "university": 81.25000000000001
+  },
+  "n_gold": 1809,
+  "n_pred": 1835
+ },
+ "seconds": 19.17038893699646,
+ "peak_gpu_gb": 3.015693312,
+ "latent_stats": null
+}
