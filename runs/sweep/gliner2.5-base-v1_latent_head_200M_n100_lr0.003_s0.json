@@ -1,0 +1,192 @@
+{
+ "config": {
+  "method": "latent",
+  "scope": "head",
+  "model_id": "fastino/gliner2.5-base-v1",
+  "theta_id": "weightspacelabs/theta-200M",
+  "n_train": 100,
+  "seed": 0,
+  "steps": 300,
+  "batch_size": 8,
+  "lr": 0.003,
+  "encoder_lr": 1e-05,
+  "lora_r": 8,
+  "lora_alpha": 16.0,
+  "eval_every": 25,
+  "max_grad_norm": 1.0,
+  "threshold": 0.5,
+  "theta_precision": "fp32",
+  "chunk_windows": 8,
+  "tag": ""
+ },
+ "trainable": 786432,
+ "selected_weights": 1156163,
+ "curve": [
+  {
+   "step": 25,
+   "loss": 458.9143176269531,
+   "val_micro": 48.599875544492846,
+   "val_macro": 50.909437775285696,
+   "seconds": 80.72021842002869
+  },
+  {
+   "step": 50,
+   "loss": 415.43256225585935,
+   "val_micro": 49.13765050439311,
+   "val_macro": 51.46297317878605,
+   "seconds": 171.25215244293213
+  },
+  {
+   "step": 75,
+   "loss": 410.2857019042969,
+   "val_micro": 49.92209411031474,
+   "val_macro": 51.9864194577416,
+   "seconds": 262.0496666431427
+  },
+  {
+   "step": 100,
+   "loss": 436.6382354736328,
+   "val_micro": 49.89802855200545,
+   "val_macro": 51.8433972343073,
+   "seconds": 355.62214064598083
+  },
+  {
+   "step": 125,
+   "loss": 406.10931884765625,
+   "val_micro": 49.168730102582245,
+   "val_macro": 50.95851096612952,
+   "seconds": 449.3812816143036
+  },
+  {
+   "step": 150,
+   "loss": 401.25517822265624,
+   "val_micro": 49.725185903653404,
+   "val_macro": 51.28141794808768,
+   "seconds": 541.9503839015961
+  },
+  {
+   "step": 175,
+   "loss": 438.039169921875,
+   "val_micro": 50.081833060556455,
+   "val_macro": 51.58451478047472,
+   "seconds": 637.5120253562927
+  },
+  {
+   "step": 200,
+   "loss": 414.24079833984376,
+   "val_micro": 50.06493506493506,
+   "val_macro": 51.70214231730229,
+   "seconds": 737.212194442749
+  },
+  {
+   "step": 225,
+   "loss": 397.3134878540039,
+   "val_micro": 49.785123966942145,
+   "val_macro": 51.52865906047885,
+   "seconds": 835.4825069904327
+  },
+  {
+   "step": 250,
+   "loss": 405.88557678222656,
+   "val_micro": 50.37187288708588,
+   "val_macro": 51.88957495319412,
+   "seconds": 932.838142156601
+  },
+  {
+   "step": 275,
+   "loss": 406.80887634277343,
+   "val_micro": 50.28305028305028,
+   "val_macro": 52.02836293843184,
+   "seconds": 1027.7707786560059
+  },
+  {
+   "step": 300,
+   "loss": 426.2650762939453,
+   "val_micro": 50.067024128686334,
+   "val_macro": 51.84639564817306,
+   "seconds": 1123.6876819133759
+  }
+ ],
+ "best_step": 250,
+ "best_val": {
+  "micro_f1": 50.37187288708588,
+  "macro_f1": 51.88957495319412,
+  "precision": 52.87437899219305,
+  "recall": 48.09554551323434,
+  "per_label": {
+   "algorithm": 46.12159329140461,
+   "conference": 47.79874213836477,
+   "country": 85.10638297872342,
+   "field": 63.35078534031413,
+   "location": 59.25925925925927,
+   "metric": 57.66423357664233,
+   "miscellaneous": 5.0,
+   "organisation": 62.500000000000014,
+   "person": 30.158730158730158,
+   "product": 49.134948096885815,
+   "programming language": 66.66666666666666,
+   "researcher": 10.0,
+   "task": 55.19713261648745,
+   "university": 88.49557522123894
+  },
+  "n_gold": 1549,
+  "n_pred": 1409
+ },
+ "test_at_best": {
+  "micro_f1": 52.754982415005856,
+  "macro_f1": 55.66902274751858,
+  "precision": 56.1447286338116,
+  "recall": 49.75124378109453,
+  "per_label": {
+   "algorithm": 45.10978043912176,
+   "conference": 56.98324022346368,
+   "country": 84.84848484848484,
+   "field": 63.83928571428571,
+   "location": 74.6987951807229,
+   "metric": 59.41176470588234,
+   "miscellaneous": 6.185567010309278,
+   "organisation": 71.92429022082017,
+   "person": 53.01204819277109,
+   "product": 37.83783783783784,
+   "programming language": 81.203007518797,
+   "researcher": 10.526315789473685,
+   "task": 53.78590078328982,
+   "university": 80.0
+  },
+  "n_gold": 1809,
+  "n_pred": 1603
+ },
+ "test_final": {
+  "micro_f1": 52.33968804159444,
+  "macro_f1": 55.167995916459525,
+  "precision": 54.80943738656987,
+  "recall": 50.08291873963516,
+  "per_label": {
+   "algorithm": 45.714285714285715,
+   "conference": 57.14285714285714,
+   "country": 82.0,
+   "field": 63.677130044843054,
+   "location": 75.60975609756098,
+   "metric": 59.52380952380953,
+   "miscellaneous": 6.153846153846154,
+   "organisation": 71.92429022082017,
+   "person": 45.535714285714285,
+   "product": 38.92215568862275,
+   "programming language": 81.203007518797,
+   "researcher": 10.465116279069768,
+   "task": 53.22997416020671,
+   "university": 81.25000000000001
+  },
+  "n_gold": 1809,
+  "n_pred": 1653
+ },
+ "seconds": 1123.687911272049,
+ "peak_gpu_gb": 4.369825792,
+ "latent_stats": {
+  "windows": 3,
+  "tokens": 6074,
+  "weights": 1156163,
+  "latent_values": 786432,
+  "reconstruction_rel_err": 0.16962920129299164
+ }
+}

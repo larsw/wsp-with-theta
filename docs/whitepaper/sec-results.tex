@@ -1,0 +1,138 @@
+% ====================================================================================
+\section{Results}
+\label{sec:results}
+
+\begin{center}
+\fcolorbox{cLatent}{thetaFill!40}{\parbox{0.92\linewidth}{\small\sffamily
+\textbf{Status of this draft (9 December 2026).} The experiments are still running. This
+version reports what has finished: the learning-rate sweep of the weight-space baselines,
+a first 50-step comparison of all five methods, a reconstruction study of the small
+checkpoint with theta-200M, and interactive measurements of the decoder's precision and of
+the base checkpoint's head. Still pending are the latent learning-rate sweep, the main grid
+(three seeds, $n\in\{25,100\}$), the latent runs on the \code{head+top1} scope, and
+reconstruction with theta-1B and theta-3B. Conclusions about RQ2 are therefore
+provisional.}}
+\end{center}
+
+\subsection{How Theta Sees GLiNER2.5 (RQ1)}
+\label{sec:res-recon}
+
+\paragraph{GLiNER2.5 is in Theta's training population.} Theta's bundled LAPE store has an
+exact entry, name and shape, for all 334 tensors of both the base and the small checkpoint,
+including the 102 tensors of \code{boundary\_head}, which exist only in the GLiNER2.5
+boundary architecture. The public table of Theta's 50,000 training models
+(\code{weightspacelabs/theta-embeddings}) lists six models of type \code{gliner2}. Encoding the small
+checkpoint with theta-200M and mean-pooling its latents, as Theta's embedding notebook does,
+gives a vector whose nearest neighbour in that table is a \code{\RecSmallThetaSmallNNType}
+model at cosine similarity \RecSmallThetaSmallNNCos. The runner-up, a
+\code{\RecSmallThetaSmallNNSecondType} model, is close behind at
+\RecSmallThetaSmallNNSecondCos, because the pooled vector is dominated by the DeBERTa vocabulary
+embeddings that half the weights belong to. The pooled embedding alone would not be
+conclusive; together with the LAPE coverage it is. The reconstruction numbers below
+are therefore the best case for Theta: it has seen these exact weights.
+
+\paragraph{Reconstruction does not preserve function.} Table~\ref{tab:recon} shows what happens
+when a part of the extractor is replaced by its Theta reconstruction. With theta-200M the
+small checkpoint has a relative squared error of \RecSmallThetaSmallErr\% over all weights,
+and replacing everything drops test micro-F1 from 37.6 to \RecSmallThetaSmallAll. Replacing
+only the embeddings gives \RecSmallThetaSmallEmb{} and only the boundary head
+\RecSmallThetaSmallHead. Figure~\ref{fig:layers} replaces one encoder layer at a time. Every
+layer has an error between 20\% and 27\%, but the damage is very uneven. Layer 10 costs 3
+points, layers 0 to 6 cost 8 to 15, layer 11 costs 32, and layers 7 to 9 each destroy the
+extractor on their own. The base
+checkpoint behaves the same way. Its boundary head has \PreHeadErr\% error under theta-200M,
+and the reconstructed head alone drops F1 from \ZeroMicro{} to \PreHeadRecon.
+
+\input{\results/tables/reconstruction.tex}
+
+\begin{figure}[tbp]
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[
+  group style={group size=1 by 2, vertical sep=13mm, xlabels at=edge bottom, xticklabels at=edge bottom},
+  width=0.88\linewidth, height=38mm,
+  xmin=-0.6, xmax=11.6, xtick={0,...,11},
+  ybar, /pgf/bar width=3.2mm,
+  axis lines*=left, tick style={black!40}, axis line style={black!40},
+  ymajorgrids, grid style={black!10},
+  tick label style={font=\sffamily\scriptsize}, label style={font=\sffamily\footnotesize},
+  title style={font=\sffamily\footnotesize, at={(0,1)}, anchor=south west, yshift=1.5mm},
+  enlarge x limits=false,
+]
+\nextgroupplot[ymin=0, ymax=30, ytick={0,10,20,30}, title={Relative squared error of the reconstructed layer (\%)}]
+\addplot[fill=cLatent!75, draw=none] table[x=layer, y=err, col sep=comma] {\results/curves/recon_layers_small_theta-200M.csv};
+\nextgroupplot[ymin=0, ymax=45, ytick={0,10,20,30,40}, xlabel={Encoder layer replaced by its reconstruction},
+               title={Test micro-F1 with that layer replaced}]
+\addplot[fill=cWeights!75, draw=none] table[x=layer, y=f1, col sep=comma] {\results/curves/recon_layers_small_theta-200M.csv};
+\draw[black!60, dashed, thick] (axis cs:-0.6,37.6) -- (axis cs:11.6,37.6);
+\node[font=\sffamily\scriptsize, text=black!70, anchor=south east, fill=white, inner sep=1pt] at (axis cs:11.5,37.6) {original 37.6};
+\end{groupplot}
+\end{tikzpicture}
+\caption{Theta-200M reconstruction of the twelve encoder layers of \code{gliner2.5-small-v1}, one
+layer at a time, with everything else kept original. Errors are similar across layers; the
+damage to the extractor is not. Preliminary: small checkpoint and theta-200M only.}
+\label{fig:layers}
+\end{figure}
+
+\paragraph{Refinement helps, but not enough.} Ten steps of Theta's latent refinement
+(Adam, learning rate 0.05) on the base checkpoint's boundary head raise F1 with the
+reconstructed head from \PreHeadRecon{} to \PreHeadRefined, still far below the original
+\ZeroMicro. The refinement loss fell only from 18\% to 17\%, swinging up to 23\% on the
+way at this learning rate, so most of the recovered F1 must come from correcting a few
+weights that matter, not from a lower overall error. On the small checkpoint
+the top encoder layer does not recover at all (Table~\ref{tab:recon}).
+
+\paragraph{Anchoring makes the reconstruction error irrelevant at the start.} With the anchored
+parameterisation of Equation~\eqref{eq:anchored}, the extractor at $\Z_0$ scored exactly
+\ZeroMicro{} micro-F1, identical to the original to all printed digits, although the same latents decode
+to a head that scores \PreHeadRecon. Latent adaptation can therefore start from a
+working extractor even though Theta cannot reproduce it. What remains open is whether the
+\emph{directions} in which the decoder moves the weights are useful ones. RQ2 asks this question.
+
+\subsection{Adapting to the Scenario (RQ2)}
+\label{sec:res-adapt}
+
+Table~\ref{tab:early} is the first comparison of all five methods, after 50 steps with
+learning rates chosen before the sweep. Adam on Theta latents of the boundary head and Adam
+directly on the same weights end up in the same place: \EarlyLatent{} and \EarlyWeights{}
+test micro-F1, both a little above zero-shot (\EarlyZero). LoRA and full fine-tuning, which
+can change the encoder, reach \EarlyLora{} and \EarlyFull{} in the same 50 steps.
+
+\input{\results/tables/early.tex}
+
+The learning-rate sweep over 300 steps (Appendix~\ref{app:sweep}) confirms the gap. The
+best head-only setting reaches \SweepWeightsHeadTest{} test micro-F1, +4.4 points over
+zero-shot. LoRA reaches \SweepLoraTest{} (+20.3) and full fine-tuning \SweepFullTest{}
+(+19.4). On this scenario, the boundary head does not limit the extractor; the encoder's
+representations do. A latent method restricted to the head can at best match head-only
+fine-tuning, so the main grid adds the \code{head+top1} scope, which also covers the last
+encoder layer.
+
+\paragraph{Pending.} The latent learning-rate sweep, three seeds per method at $n=25$ and
+$n=100$, and the latent runs on \code{head+top1} are running. They decide the open
+part of RQ2: whether, with a tuned learning rate, latents learn faster or generalise better
+than weights from the same few examples.
+
+\subsection{Cost (RQ3)}
+\label{sec:res-cost}
+
+Latent adaptation is expensive because every step decodes the whole scope, independent of
+the batch size. In Table~\ref{tab:early}, 50 steps on the three-window boundary head took
+\EarlyLatentSeconds~s in latent space against \EarlyWeightsSeconds~s in weight space, about
+14 times longer, and used 4.4~GB of GPU memory instead of 1.3~GB. The decoder of
+theta-200M has 111 million parameters, so one decode costs about 1.1 million floating-point
+operations per weight in the scope. A training step needs about four decodes, roughly
+$4.4\cdot10^{6}$ operations per weight. For the 1.16 million weights of the head that is
+about $5\cdot10^{12}$ operations, roughly 30 times the extractor's own forward pass on a
+batch of eight sentences (85 million non-embedding weights, about 1,000 tokens of text and
+schema).
+
+The cost grows linearly with the scope. With the top two encoder layers (32 windows) a step
+spends \PreTopTwoStepFP~s in the decoder in FP32, \PreTopTwoStepTF~s in TF32 and
+\PreTopTwoStepBF~s in bfloat16 on the test machine (Table~\ref{tab:precision}). The faster
+precisions distort the update by \PreTFErr\% and \PreBFErr\% respectively. By extrapolation,
+latent adaptation of the whole base checkpoint, about 370 windows, would take several
+minutes per step on this GPU, against well under a second for LoRA. Theta's encoder adds
+a one-time cost per scope, under three seconds for the head. The adapted scope itself is
+cheap to store: the latents of the head are 786,432 values, slightly fewer than its
+1,156,163 weights, and LoRA's adapter is 1.7 million values.

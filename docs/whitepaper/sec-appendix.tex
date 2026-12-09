@@ -1,0 +1,44 @@
+\section{Learning-Rate Sweep}
+\label{app:sweep}
+
+Table~\ref{tab:sweep} lists the sweep from which the learning rates of the main experiments
+were chosen. The latent learning rates are not comparable with the weight-space ones: a
+latent step moves each of the 128 values of a latent token, and the decoder turns that into
+a change of 256 weights whose size depends on the decoder's Jacobian.
+
+\input{\results/tables/sweep.tex}
+
+\section{Reproducing the Results}
+\label{app:reproduce}
+
+The repository contains everything needed to repeat the experiments on one CUDA GPU with
+12~GB of memory. Models and data are downloaded from the Hugging Face Hub on first use (about
+4~GB for theta-200M and the two extractors; theta-1B and theta-3B add 3.8~GB and 13~GB).
+
+\begin{lstlisting}[language=bash, caption={Installation, data and all experiments.}]
+uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e .
+.venv/bin/python scripts/fetch_data.py          # CrossNER AI -> data/crossner_ai/
+scripts/experiments.sh                          # all stages, resumable, logs in runs/logs/
+scripts/build-whitepaper.sh                     # tables, numbers, plots, then the PDF
+\end{lstlisting}
+
+\file{scripts/experiments.sh} runs the stages in order: the learning-rate sweep, the precision
+measurement (\file{scripts/precision.py}), the reconstruction study for each Theta backbone
+(\file{scripts/reconstruct.py}), the main grid (\file{scripts/run\_main.py}), which reads the
+learning rates selected by the sweep, and the latent runs on the \code{head+top1} scope. Every run writes a JSON record
+(configuration, validation curve, test scores at the best validation step and at the end,
+time and memory) to \file{runs/sweep/} or \file{runs/main/}, and latent runs also save their
+latents. \file{scripts/aggregate.py} turns these records into the tables, the numbers quoted
+in the text and the plot data, so the PDF always matches the records.
+
+A single adaptation is one command; for example, latent adaptation of the boundary head on
+25 examples:
+
+\begin{lstlisting}[language=bash]
+.venv/bin/python scripts/finetune.py --scenario scenarios/crossner-ai.yaml \
+    --method latent --scope head --lr 3e-3 --n-train 25 --seed 0 --out runs/mine
+\end{lstlisting}
+
+A new scenario needs a YAML file like Example~\ref{lst:scenario} with \code{kind: jsonl} and
+a directory with \file{train.jsonl}, \file{validation.jsonl} and \file{test.jsonl}, one record per
+line: \code{\{"text": ..., "entities": [\{"start": 0, "end": 4, "label": ...\}]\}}.

@@ -1,0 +1,143 @@
+% ====================================================================================
+\section{Discussion}
+\label{sec:discussion}
+
+This section interprets the results available so far. Statements about latent adaptation
+rest on single runs and are marked as provisional where the pending experiments could change
+them.
+
+\subsection{What the Results Say So Far}
+\label{sec:interpretation}
+
+\paragraph{Theta can be used on GLiNER2.5 with no extra machinery.} Because both
+checkpoints were in Theta's training population, every tensor has a bundled LAPE vector, and
+the 8-billion-parameter embedding model that custom architectures need is not required. The
+released \code{theta} package encodes and decodes the extractors unchanged. For training,
+three additions were necessary: the GPU detokeniser, chunked backpropagation and the
+restriction to loss-active tensors (Section~\ref{sec:design}).
+
+\paragraph{Theta's latent space is not a faithful copy of GLiNER2.5.} Even for weights it was
+trained on, theta-200M reconstructs layers with 11--28\% error. The extractor does not
+tolerate that error in any of its major parts. The release post reports smaller but
+still large losses for six image classifiers: on average, reconstruction keeps 49\% of the
+original top-1 accuracy with theta-200M and 84\% with theta-3B after refinement, while an
+ImageNet ViT-S drops to almost nothing~\cite{theta}. An extraction model seems at least as
+fragile, perhaps because a boundary decision depends on small score differences between
+many candidates. Larger backbones
+reconstruct better according to the post; whether enough for GLiNER2.5 is one of the
+pending measurements.
+
+\paragraph{Anchoring separates adaptation from reconstruction.} The anchored
+parameterisation starts at the exact pretrained weights, so reconstruction quality does not limit it
+directly. It matters only through the decoder's Jacobian: if Theta's decoder poorly models
+the neighbourhood of GLiNER2.5's weights, its update directions are arbitrary. In the 50-step
+comparison, the latent head moved the extractor about as far as Adam on the same weights,
+which suggests the directions are at least not harmful. There is no sign yet that they are
+better (provisional).
+
+\paragraph{The release post's speed-ups do not obviously carry over.} The post measured latent
+optimisation when training small networks \emph{from scratch}, where the decoder can pull a
+random initialisation towards weights that look trained. Its gains were largest for a 14,666-weight
+CNN and between 1.0 and 1.24 times for a tiny ViT and an MLP~\cite{theta}. Adapting a
+pretrained 194-million-parameter extractor is a different task: a small move from a point
+that is already a trained network, mostly inside the encoder. The decoder has no particular reason to know which
+small moves help with AI-domain entity types.
+
+\paragraph{The scenario needs the encoder.} Head-only adaptation gains 4 F1 points;
+LoRA and full fine-tuning gain about 20. Latent adaptation can only be competitive if its scope includes
+encoder layers, and that is where it is expensive: the cost per step grows with the number of
+weights in the scope, not with the batch. LoRA covers the whole encoder with 1.7 million trainable values
+and a step that costs little more than the forward pass.
+
+\subsection{Practical Guidance}
+\label{sec:guidance}
+
+For adapting a GLiNER2.5 extractor to a scenario today, the evidence points to the
+standard tools. On this scenario, LoRA through \code{gliner2}'s own trainer, or the loop of
+this report, raised test micro-F1 from \ZeroMicro{} to \SweepLoraTest{} with 100 labelled
+sentences, in under four minutes on a laptop GPU in power-saving mode. Its 1.7-million-value
+adapter can be swapped per scenario at inference. Full fine-tuning reached a similar score
+with a 194-million-value copy of the model.
+
+Theta is useful for GLiNER2.5 in other roles. Its embeddings place a checkpoint among 50,000
+known models, which can identify the base model of an unknown extractor or check that a
+deployed checkpoint is the expected one. The anchored parameterisation and the tools of
+Section~\ref{sec:design} are a ready testbed for research on weight-space adaptation: they turn any
+Theta-covered tensor scope into a differentiable function of latents at a known cost.
+
+\subsection{Risks and Limitations}
+\label{sec:risks}
+
+\begin{itemize}
+\item \textbf{Preliminary data.} Latent adaptation has so far been run once, for 50 steps,
+  with a learning rate chosen before any sweep. The pending runs may change the picture,
+  especially for $n=25$ and for the \code{head+top1} scope.
+\item \textbf{One scenario, one model.} All adaptation results come from one 14-type NER
+  scenario and the base checkpoint. Classification, relation and record tasks of GLiNER2.5
+  were not tested, nor were the multilingual checkpoint and the Decide models.
+\item \textbf{Best case for reconstruction.} Theta was trained on these checkpoints. A
+  GLiNER2.5 fine-tune that Theta has not seen would likely reconstruct worse, and custom
+  tensor names would need LAPE vectors from Qwen3-Embedding-8B.
+\item \textbf{Scopes are tokenised alone.} Training uses windows of whole models, while a
+  scope is encoded on its own, so a tensor's neighbours inside a window differ from training.
+  Windows are also not aligned to tensors (Section~\ref{sec:scope}).
+\item \textbf{Hardware.} All times come from one laptop GPU in power-saving mode. Absolute
+  times would be several times lower on a workstation; the ratios between methods should
+  hold, because the latent overhead is the same kind of dense transformer computation as the
+  extractor's own step.
+\item \textbf{Evaluation.} The F1 protocol (exact character spans, threshold 0.5, the label
+  wording of Example~\ref{lst:scenario}) differs from the GLiNER2.5 launch post's unpublished
+  one. CrossNER's tokenisation also splits plurals (\emph{classifier s}), which the zero-shot
+  model tends to include in its spans and fine-tuned models learn to exclude. Part of every
+  method's gain is learning this convention.
+\end{itemize}
+
+\subsection{Future Work}
+\label{sec:future}
+
+Several directions would test Theta's potential for GLiNER2.5 more directly than this proof of
+concept does.
+
+\begin{description}[leftmargin=1.2em, labelindent=0pt, itemsep=0.25em]
+\item[Programming by description.] Theta's decoder accepts a text description of the model.
+  The difference $\Dec(\Z_0; d) - \Dec(\Z_0; \varnothing)$ between decoding with the scenario's
+  description $d$ and with none is a weight change that uses no training data at all. Measuring its
+  effect needs Qwen3-Embedding-8B embeddings of the description.
+\item[Smaller latent subspaces.] The latents of a scope have about half as many values as
+  its weights. Restricting the update to one shared latent offset per tensor, or to a
+  low-rank subspace of the latents, would give adapters as small as LoRA's and test whether
+  the decoder concentrates useful directions.
+\item[Theta as a prior, not a parameterisation.] Fine-tuning in weight space with a penalty on the
+  distance to Theta's decoded manifold would keep the cheap weight-space step and use
+  Theta only as a regulariser, which may help most when few examples are available.
+\item[A GLiNER-specific weight model.] A weight autoencoder trained on many scenario
+  fine-tunes of the GLiNER2.5 family, rather than on 50,000 unrelated models, would learn
+  the directions that scenario adaptation takes, which is what latent adaptation needs.
+\item[Latent composition.] Latents adapted to different scenarios could be interpolated or
+  added, as in task arithmetic~\cite{taskarith}, to build multi-scenario extractors without
+  further training.
+\end{description}
+
+% ====================================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+\textbf{RQ1.} Theta covers GLiNER2.5 fully, because both extraction checkpoints are in its training
+population. It nevertheless does not represent them faithfully enough to replace any major part of
+an extractor by its reconstruction. Plain reconstruction of the boundary head or of one
+encoder layer can drop entity F1 to zero, and latent refinement recovers only part of the
+loss. The anchored parameterisation sidesteps this: training starts at the exact pretrained
+weights and uses the decoder only for the changes.
+
+\textbf{RQ2 (provisional).} In the first comparison, Adam on Theta latents of the boundary
+head adapted the extractor as well as Adam on the head's weights, and no better. Both stayed far below
+LoRA and full fine-tuning, which can change the encoder and gain about 20 F1 points with 100
+examples. Whether a tuned latent learning rate, fewer examples or a scope that includes
+encoder layers changes this is being measured.
+
+\textbf{RQ3.} Latent adaptation costs about four decoder passes per step over the whole
+scope, independent of the batch size: 14 times the time of weight-space training for the
+head, and minutes per step for the whole encoder on the test machine. For adapting
+GLiNER2.5 to a scenario today, LoRA is the practical choice. Theta's latent space is a
+working testbed for weight space programming of extractors, and this report provides the
+tools to explore it.

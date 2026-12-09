@@ -1,0 +1,183 @@
+% Whitepaper: wsp-gliner -- weight-space programming of GLiNER2.5 with Theta
+% Build with scripts/build-whitepaper.sh (latexmk + pdflatex + biber).
+% Tables and plot data under results/ are written by scripts/aggregate.py.
+
+\documentclass[11pt,a4paper]{article}
+
+% ---------------------------------------------------------------- Fonts and layout
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{libertinus}
+\usepackage[varqu,varl,scaled=0.95]{inconsolata}
+\usepackage[a4paper,left=28mm,right=28mm,top=26mm,bottom=30mm]{geometry}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage[font=small,labelfont={bf,sf},labelsep=period]{caption}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{needspace}
+\usepackage{placeins}
+\usepackage{siunitx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,shapes.geometric,decorations.pathreplacing,backgrounds}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepgfplotslibrary{groupplots,fillbetween}
+\usepackage[backend=biber,style=numeric,sorting=none,maxbibnames=4,giveninits=true,
+            doi=false,isbn=false,eprint=false,urldate=iso]{biblatex}
+\usepackage{csquotes}
+\usepackage{xurl}
+\usepackage{hyperref}
+
+\addbibresource{references.bib}
+\DeclareFieldFormat{urldate}{\mkbibparens{\bibstring{urlseen}\space\mbox{#1}}}
+
+\definecolor{accent}{RGB}{0,84,147}
+\definecolor{codebg}{RGB}{246,246,244}
+\definecolor{kw}{RGB}{0,70,140}
+\definecolor{str}{RGB}{120,60,0}
+\definecolor{cmt}{RGB}{100,100,100}
+\definecolor{brk}{gray}{0.6}
+% Method colours, used consistently in every plot.
+\definecolor{cZero}{RGB}{120,120,120}
+\definecolor{cWeights}{RGB}{0,114,178}
+\definecolor{cLatent}{RGB}{213,94,0}
+\definecolor{cLora}{RGB}{0,158,115}
+\definecolor{cFull}{RGB}{204,121,167}
+\definecolor{thetaFill}{RGB}{253,236,220}
+\definecolor{glinerFill}{RGB}{222,235,247}
+
+\hypersetup{
+  colorlinks=true, linkcolor=accent, citecolor=accent, urlcolor=accent, bookmarksdepth=2,
+  pdftitle={Programming GLiNER2.5 in Weight Space},
+  pdfauthor={Lars Wilhelmsen <lars@sral.org>},
+  pdfsubject={Adapting GLiNER2.5 extractors to a scenario through the latent space of the Theta weight autoencoder},
+  pdfkeywords={GLiNER2.5, Theta, weight space learning, weight autoencoder, latent optimization, named entity recognition, LoRA, fine-tuning},
+}
+\urlstyle{same}
+
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+\linespread{1.06}
+
+\titleformat{\section}{\sffamily\Large\bfseries\color{accent}}{\thesection}{0.7em}{}
+\titleformat{\subsection}{\sffamily\large\bfseries}{\thesubsection}{0.7em}{}
+\titleformat{\subsubsection}{\sffamily\normalsize\bfseries}{\thesubsubsection}{0.7em}{}
+\titlespacing*{\section}{0pt}{1.6em}{0.6em}
+\titlespacing*{\subsection}{0pt}{1.2em}{0.4em}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\sffamily\small\color{black!60}Programming GLiNER2.5 in Weight Space}
+\fancyhead[R]{\sffamily\small\color{black!60}\thepage}
+\renewcommand{\headrulewidth}{0pt}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\sffamily\small\color{black!60}\thepage}}
+
+\setlist{itemsep=0.15em, topsep=0.3em}
+
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\file}[1]{\textit{#1}}
+\DeclareUrlCommand\longcode{\urlstyle{tt}}
+\renewcommand{\arraystretch}{1.2}
+\setlength{\emergencystretch}{2em}
+% Float pages: stack from the top instead of spreading floats over the page.
+\makeatletter
+\setlength{\@fptop}{0pt}\setlength{\@fpsep}{1.6em}\setlength{\@fpbot}{0pt plus 1fil}
+\makeatother
+\sisetup{group-separator={,}, group-minimum-digits=4}
+
+% Notation
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Enc}{\mathcal{E}}
+\newcommand{\Dec}{\mathcal{D}}
+\newcommand{\tok}{\mathcal{T}}
+\newcommand{\Z}{Z}
+\newcommand{\loss}{\mathcal{L}}
+\DeclareMathOperator*{\argmin}{arg\,min}
+
+% ---------------------------------------------------------------- Listings
+\renewcommand{\lstlistingname}{Example}
+\lstdefinestyle{base}{
+  basicstyle=\ttfamily\small,
+  columns=fullflexible, keepspaces=true, upquote=true,
+  showstringspaces=false, breaklines=true,
+  postbreak=\mbox{\textcolor{brk}{$\hookrightarrow$}\space},
+  backgroundcolor=\color{codebg}, frame=single, rulecolor=\color{codebg},
+  framesep=5pt, xleftmargin=5pt, xrightmargin=5pt,
+  aboveskip=0.9em, belowskip=0.6em, captionpos=t,
+  keywordstyle=\color{kw}\bfseries, stringstyle=\color{str},
+  commentstyle=\color{cmt},
+}
+\lstdefinelanguage{yaml}{
+  sensitive=true, morecomment=[l]{\#}, morestring=[b]", morestring=[b]',
+}
+\lstset{style=base, language=Python}
+
+% Results written by scripts/aggregate.py
+\newcommand{\results}{../../results}
+\input{\results/numbers.tex}
+
+% ---------------------------------------------------------------- Title
+\title{\sffamily\bfseries\color{accent}Programming GLiNER2.5 in Weight Space\\[0.4em]
+  \Large\mdseries\color{black}Adapting Span-Free Extractors to a Scenario\\through the Latent Space of the Theta Weight Autoencoder}
+\author{\large Lars Wilhelmsen\\[0.2em]\normalsize\href{mailto:lars@sral.org}{\texttt{lars@sral.org}}}
+\date{\normalsize Proof-of-concept report, wsp-gliner 0.1.0\\[0.2em]\textcolor{cLatent}{\textbf{Preliminary draft, 9 December 2026: experiments in progress}}}
+
+\begin{document}
+
+\maketitle
+\thispagestyle{plain}
+
+\begin{abstract}
+\noindent
+GLiNER2.5 is a schema-driven, span-free information extraction model whose zero-shot
+quality often falls short in a specialised scenario. Theta is a 3-billion-parameter
+autoencoder of neural-network weights, trained on 50,000 models, whose latent space its
+authors propose as a space in which to program networks. This report describes a proof of
+concept that adapts GLiNER2.5 to a scenario by optimising Theta latents instead of
+weights. The latents parameterise a chosen scope of extractor tensors through Theta's frozen decoder,
+anchored so that training starts at the exact pretrained weights. A precomputed GPU
+detokeniser and chunked recomputation of the decoder make this affordable on a 12~GB GPU,
+and the scope is limited to tensors that the extraction loss reaches. On a few-shot
+knowledge-graph scenario (CrossNER AI, 14 entity types, 100 training sentences), Theta
+turned out to have seen both GLiNER2.5 extraction checkpoints in training, yet its
+reconstructions do not preserve extraction quality: replacing one encoder layer or the
+boundary head by its reconstruction can reduce entity F1 to zero. In preliminary runs, latent
+adaptation of the boundary head matched, but did not beat, direct training of the same
+weights (\EarlyLatent{} vs.\ \EarlyWeights{} micro-F1 after 50 steps, from \ZeroMicro{}
+zero-shot), at about 14 times the cost per step. LoRA and full fine-tuning, which adapt the encoder, reached
+\SweepLoraTest{} and \SweepFullTest{}. The report quantifies the cost of latent adaptation,
+the effect of decoder precision on small updates, and what remains to be measured.
+\end{abstract}
+\clearpage
+
+\input{sec-summary}
+\clearpage
+
+\setcounter{tocdepth}{1}
+\tableofcontents
+\clearpage
+
+\input{sec-intro}
+\input{sec-background}
+\input{sec-design}
+\input{sec-setup}
+\input{sec-results}
+\input{sec-discussion}
+
+% Keep floats from drifting into the appendices or the bibliography.
+\FloatBarrier
+\appendix
+\input{sec-appendix}
+
+\clearpage
+\printbibliography[heading=bibintoc]
+
+\end{document}

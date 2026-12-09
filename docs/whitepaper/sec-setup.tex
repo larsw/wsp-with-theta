@@ -1,0 +1,59 @@
+% ====================================================================================
+\section{Experimental Setup}
+\label{sec:setup}
+
+\subsection{Scenario and Data}
+\label{sec:data}
+
+The scenario is the population of a knowledge graph of AI research from technical prose. Its
+data are the AI domain of CrossNER~\cite{crossner,crossnerhf}: sentences from Wikipedia
+articles about artificial intelligence, annotated with 14 entity types (algorithm, task,
+metric, field, product, programming language, researcher, person, university, organisation,
+conference, country, location and a \emph{miscellaneous} class). The split is a genuine
+few-shot setting: 100 training sentences with 532 entities, 350 validation sentences with
+1,549 entities and 431 test sentences with 1,809 entities. The dataset's tag names are
+mapped to natural-language types (Example~\ref{lst:scenario}), sentences are rebuilt by
+joining the tokens with single spaces, and BIO tags become character spans. Training uses
+either all 100 sentences ($n=100$) or a random subset of 25 ($n=25$) drawn with the run's
+seed, so that the spread over seeds also reflects the choice of examples.
+
+The GLiNER2.5 launch post reports a zero-shot macro-F1 of 50.69 for the base checkpoint on
+this test split~\cite{gliner25}. The evaluation of this report gives \ZeroMacro{} macro-F1 and \ZeroMicro{}
+micro-F1 at the default threshold of 0.5. The two protocols differ in details that the post does not specify, such as label wording and
+span matching, but the agreement suggests that the scenario and the evaluation are set up
+correctly.
+
+\subsection{Models and Methods}
+\label{sec:methods}
+
+All adaptation starts from \code{fastino/gliner2.5-base-v1}. Latent adaptation uses
+theta-200M, the backbone with the largest speed-up in the release post's latent optimisation
+experiments~\cite{theta} and the only one fast enough for training on the hardware below.
+The reconstruction study (Section~\ref{sec:res-recon}) also uses theta-1B, theta-3B and the small
+checkpoint. Seven configurations are compared: zero-shot; Adam on the weights of the
+boundary head and of the head plus the top encoder layer; Adam on Theta latents of the same
+two scopes; LoRA; and full fine-tuning.
+
+\subsection{Protocol}
+\label{sec:protocol}
+
+Every run trains for 300 steps with batches of eight records, which is 24 passes over the
+100-sentence set. It evaluates on the validation split every 25 steps and keeps the
+best checkpoint. A small sweep on the validation split ($n=100$, seed 0) chose one
+learning rate per method (Appendix~\ref{app:sweep}), which was then used unchanged for both
+training-set sizes and all seeds. The \code{head+top1} scopes are expensive in latent space, so their
+latent runs use the learning rate chosen for the head scope and TF32 decoding, with $n=100$ only.
+
+Entities are compared on exact character offsets and label. Micro-F1 pools all entities of
+the split, and macro-F1 averages the F1 of the entity types that occur in it. Predictions use
+\code{batch\_extract\_entities} with threshold 0.5 and the scenario's label list as the schema.
+
+\subsection{Hardware and Software}
+\label{sec:hardware}
+
+All experiments ran on one laptop: an NVIDIA RTX 3500 Ada Generation Laptop GPU with 12~GB of
+memory, a 60~W power limit and the system set to its power-saving profile, so
+the GPU ran well below its maximum clock. Absolute times are therefore pessimistic. They are
+comparable between methods, which ran one after another on the same machine. The software was Python
+3.12, PyTorch 2.15 with CUDA 13.2, Transformers 5.27, PEFT 0.22, Diffusers 0.43, \code{gliner2} 2.2.0
+and \code{wsl-theta} 1.0.2; \file{pyproject.toml} lists the dependencies.

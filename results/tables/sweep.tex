@@ -1,0 +1,22 @@
+\begin{table}[htbp]
+\centering
+\caption{Learning-rate selection on the validation split ($n=100$, seed 0, 300 steps). Bold: the setting used in the main experiments.}
+\label{tab:sweep}
+\small
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+Method & Learning rate & Val.\ micro-F1 & Test micro-F1 & Best step \\
+\midrule
+Zero-shot & -- & \textbf{46.6} & 49.3 & 0 \\
+Weights, boundary head & 0.0002 & {51.3} & 53.3 & 175 \\
+ & 0.0005 & \textbf{52.1} & 53.7 & 300 \\
+ & 0.001 & {51.0} & 52.7 & 50 \\
+ & 0.003 & {49.5} & 53.1 & 300 \\
+LoRA ($r=8$), encoder + heads & 0.0002 & {67.0} & 68.3 & 250 \\
+ & 0.0005 & {68.2} & 69.6 & 225 \\
+ & 0.001 & \textbf{68.5} & 69.6 & 300 \\
+Full fine-tuning & 0.0005 / enc 1e-05 & {66.0} & 67.5 & 125 \\
+ & 0.0005 / enc 3e-05 & \textbf{69.7} & 68.7 & 275 \\
+\bottomrule
+\end{tabular}
+\end{table}

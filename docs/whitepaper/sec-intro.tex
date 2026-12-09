@@ -1,0 +1,99 @@
+% ====================================================================================
+\section{Introduction}
+\label{sec:intro}
+
+A GLiNER2.5 extractor~\cite{gliner25} is told what to find by a schema: a list of entity types,
+classification tasks, relations or record fields, written in natural language. Out of the box it
+extracts these zero-shot. When a scenario uses its own vocabulary and conventions, as a
+knowledge graph of AI research does with entity types such as \emph{algorithm}, \emph{task} and
+\emph{metric}, zero-shot quality is often not enough, and the extractor has to be adapted
+with a few labelled examples. The usual tools for that are full fine-tuning and LoRA
+adapters~\cite{lora}, both of which \code{gliner2} supports~\cite{gliner2code}.
+
+Theta~\cite{theta,thetacode} offers a different handle on the same weights. It is a
+transformer autoencoder, trained on 50,000 models from the Hugging Face Hub, that maps the
+weights of any network to latent tokens and back. Its authors show that the latent space
+embeds models meaningfully, that a few steps of latent refinement improve the decoded
+weights, and that training small networks by gradient descent on the latents instead of the
+weights can reach a target accuracy in fewer steps~\cite{theta}. They call writing networks
+in this space \emph{weight space programming}. This report asks whether that space is a
+useful place in which to program, that is adapt, a GLiNER2.5 extractor for a given scenario.
+The work started from three research questions:
+
+\begin{enumerate}[label=\textbf{RQ\arabic*}, leftmargin=3em]
+\item Can Theta represent GLiNER2.5 checkpoints closely enough that its latent space can
+  serve as the parameter space for adaptation?
+\item Does optimising a GLiNER2.5 extractor in Theta's latent space adapt it to a scenario
+  better, or in fewer steps, than optimising the same weights directly?
+\item What does latent adaptation cost, and how does it compare with the standard methods,
+  LoRA and full fine-tuning?
+\end{enumerate}
+
+Section~\ref{sec:background} summarises GLiNER2.5 and Theta from their code and
+publications. Section~\ref{sec:design} describes the proof of concept: a scenario format, an
+\emph{anchored} latent parameterisation that starts exactly at the pretrained weights, a
+differentiable GPU detokeniser, and a memory-bounded way to backpropagate through Theta's
+frozen decoder. Section~\ref{sec:setup} describes the experiments: one scenario, five adaptation
+methods, two training-set sizes and three seeds. Section~\ref{sec:results} reports the
+results, Section~\ref{sec:discussion} discusses what they mean for practice, and
+Appendix~\ref{app:reproduce} lists the commands that reproduce every number.
+
+Figure~\ref{fig:overview} shows the idea. The scope of the adaptation, for example the
+extractor's boundary head, is cut into Theta tokens and encoded once into latents~$\Z_0$.
+Training then updates the latents instead of the weights. At every step, Theta's frozen decoder turns the
+latents into a weight change, which is added to the pretrained weights before the extractor
+computes its loss on a batch of scenario examples.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\sffamily\footnotesize,
+  >={Stealth[length=2mm]},
+  box/.style={draw=black!55, rounded corners=2pt, align=center, minimum height=10mm, inner sep=3pt},
+  tbox/.style={box, fill=thetaFill},
+  gbox/.style={box, fill=glinerFill},
+  dbox/.style={box, fill=black!4},
+  lbl/.style={font=\sffamily\scriptsize, inner sep=1.5pt, align=center},
+  x=0.93mm, y=1mm,
+]
+% row 1: encode once
+\node[gbox, text width=34mm] (w0)  at (17,0)   {GLiNER2.5, pretrained\\weights $w^0_S$ of scope $S$};
+\node[tbox, text width=27mm] (enc) at (58,0)   {Theta tokeniser\\and encoder $\Enc$ (once)};
+\node[box, text width=20mm, fill=thetaFill!45] (z0) at (100,0) {initial latents $\Z_0$};
+% row 2: decode
+\node[box, text width=20mm, fill=thetaFill!45, very thick, draw=cLatent] (z) at (100,-21) {latents $\Z$\\(trained)};
+\node[tbox, text width=24mm] (dec) at (133,-21) {Theta decoder $\Dec$\\(frozen)};
+% row 3: extractor step
+\node[box, text width=44mm] (w) at (133,-44) {$w_S(\Z) = w^0_S + \Dec(\Z) - \Dec(\Z_0)$\\GPU gather (Eq.~\ref{eq:index})};
+\node[gbox, text width=27mm] (fwd) at (85,-44) {GLiNER2.5 forward\\(other weights frozen)};
+\node[dbox, text width=16mm] (loss) at (40,-44) {loss $\loss$};
+\node[dbox, text width=27mm] (scen) at (85,-64) {scenario batch\\(labels, examples)};
+
+\draw[->] (w0) -- (enc);
+\draw[->] (enc) -- (z0);
+\draw[->] (z0) -- node[lbl, right] {start} (z);
+\draw[->] (z) -- (dec);
+\draw[->] (dec) -- (w);
+\draw[->] (w) -- (fwd);
+\draw[->] (fwd) -- (loss);
+\draw[->] (scen) -- (fwd);
+\draw[->, dashed, cLatent, thick] (loss.north) |- node[lbl, pos=0.72, above, text=cLatent] {$\nabla_{\Z}\loss = J^{\top}\nabla_{w_S}\loss$\\decoder recomputed in chunks} (z.west);
+\end{tikzpicture}
+\caption{Latent adaptation of a GLiNER2.5 extractor. Only the latents of the selected scope are
+trained; Theta and every weight outside the scope stay frozen. At $\Z=\Z_0$ the extractor is
+exactly the pretrained one, whatever Theta's reconstruction error.}
+\label{fig:overview}
+\end{figure}
+
+The code is a Python package, \code{wsp\_gliner}, with command-line scripts under
+\file{scripts/}. It depends on the released packages \code{wsl-theta}~1.0.2 and
+\code{gliner2}~2.2.0 and on no patched copies of either.
+
+\subsection*{Conventions}
+
+Constant width marks code, package names and tensor names. Italic marks file names and terms
+at the point where they are defined. \emph{Scope} is the set of extractor tensors that an
+adaptation method may change. \emph{Window} is Theta's unit of 2,048 tokens. F1 is entity-level
+F1 with exact character offsets and label (Section~\ref{sec:protocol}); \enquote{micro} pools all
+entities, \enquote{macro} averages over entity types. Unless stated otherwise, numbers are
+means over three seeds, and $\pm$ gives the standard deviation.

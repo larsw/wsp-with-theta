@@ -1,0 +1,29 @@
+# Scenario: populate a knowledge graph of AI research from technical prose.
+#
+# Data: the AI domain of CrossNER (Liu et al., AAAI 2021), 100 training sentences,
+# 350 validation, 431 test. The GLiNER2.5 launch post reports zero-shot results on this
+# split (crossner_ai), so the zero-shot row of every table can be checked against it.
+name: crossner-ai
+description: >
+  A GLiNER2.5 boundary extractor specialised to extract entities from AI research text:
+  algorithms, tasks, metrics, fields, products, programming languages, researchers,
+  universities, conferences, organisations, people, countries and locations.
+source:
+  kind: crossner
+  path: data/crossner_ai
+# dataset tag -> natural-language entity type used in the GLiNER2.5 schema
+labels:
+  algorithm: algorithm
+  conference: conference
+  country: country
+  field: field
+  location: location
+  metrics: metric
+  misc: miscellaneous
+  organisation: organisation
+  person: person
+  product: product
+  programlang: programming language
+  researcher: researcher
+  task: task
+  university: university

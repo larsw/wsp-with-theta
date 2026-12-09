@@ -1,0 +1,17 @@
+{
+ "note": "Measured interactively on 2026-12-09 (theta-200M, gliner2.5-base-v1, same code as src/wsp_gliner) before the scripted runs. Superseded by results/precision.json (scripts/precision.py) and results/reconstruction/ (scripts/reconstruct.py) in the final version.",
+ "precision_head_top2": {
+  "scope": "head+top2", "windows": 32, "sigma": 0.01, "update_rel_to_w0": 0.0188, "reconstruction_rel_err": 0.3816,
+  "rows": [
+   {"precision": "fp32", "decode_s": 6.56, "backward_s": 15.05, "update_err_vs_fp32": 0.0},
+   {"precision": "tf32", "decode_s": 3.65, "backward_s": 10.15, "update_err_vs_fp32": 0.0888},
+   {"precision": "bf16", "decode_s": 1.93, "backward_s": 4.58, "update_err_vs_fp32": 0.5609}
+  ]
+ },
+ "head_base_theta200M": {
+  "tensors": 102, "weights": 1619986, "tokens": 8155, "windows": 4, "rel_err": 0.1689, "decode_s_fp32": 0.34,
+  "f1_original": 49.27, "f1_reconstructed": 3.47, "f1_anchored_at_z0": 49.27, "f1_refined_10_steps": 28.08,
+  "refine_trace": [0.1837, 0.2322, 0.1784, 0.2026, 0.1983, 0.1902, 0.1793, 0.1692, 0.1698, 0.174]
+ },
+ "active_head_base": {"tensors": 72, "of": 102, "weights": 1156163, "tokens": 6074, "windows": 3, "rel_err": 0.1696}
+}

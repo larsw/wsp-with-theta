@@ -1,0 +1,40 @@
+\section*{Executive Summary}
+\label{sec:exec-summary}
+
+GLiNER2.5 extracts entities, classifications, relations and records from text according to a
+schema written in plain language. For a new scenario, such as building a knowledge graph of
+AI research, its zero-shot quality is often too low, and it has to be adapted with a few
+labelled examples. Theta, released by Weight Space Labs in December 2026, is a model of
+neural-network weights: it compresses the weights of other models into a latent space and
+decodes them back, and its authors report that training in that space can need fewer steps
+than ordinary training. This report tests whether Theta's latent space is a good place to
+adapt GLiNER2.5 to a scenario, and what it costs. It is a preliminary version: part of the
+experiments is still running.
+
+\begin{description}[leftmargin=1.2em, labelindent=0pt, itemsep=0.35em]
+\item[It works technically.] A proof of concept adapts any chosen part of a GLiNER2.5
+  extractor through Theta's latents. It starts exactly from the pretrained model, needs no
+  changes to either library, and runs on a single 12~GB laptop GPU. Theta already knows
+  GLiNER2.5: both extraction checkpoints were in its training data.
+\item[Theta's copy of GLiNER2.5 is not usable on its own.] Decoding an extractor from its
+  Theta latents loses too much: replacing even one part of the model by its reconstruction
+  can drop extraction quality to zero. The method therefore uses Theta only for the
+  \emph{changes} to the weights, never for the weights themselves.
+\item[No advantage over ordinary training so far.] In the first comparison, adapting the
+  extraction head through Theta's latents gave the same quality as training the head
+  directly: about 51 F1 against 49 zero-shot. The scenario mainly needs changes in the text
+  encoder, which LoRA and full fine-tuning make: they reach about 69 F1 with 100 examples.
+\item[It is expensive.] Each training step through Theta costs about 14 times more than
+  ordinary training of the same part, and the cost grows with the size of the part. Covering
+  the whole encoder would take minutes per step on the test machine.
+\item[Recommendation.] To adapt GLiNER2.5 to a scenario today, use LoRA adapters with the
+  \code{gliner2} trainer: on this scenario they add about 20 F1 points from 100 labelled
+  sentences in a few minutes, and each scenario's adapter is small enough to swap at
+  run time. Treat Theta as a research tool for GLiNER2.5. It is useful now for identifying and checking
+  models, and worth revisiting with larger Theta backbones, smaller latent subspaces, or
+  a weight model trained on GLiNER fine-tunes.
+\end{description}
+
+Still pending are runs with tuned learning rates, three seeds, 25-example training sets and
+a larger part of the encoder in latent space. Until they finish, the conclusions on training
+quality are provisional (Section~\ref{sec:results}).

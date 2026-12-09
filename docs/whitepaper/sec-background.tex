@@ -1,0 +1,110 @@
+% ====================================================================================
+\section{Background}
+\label{sec:background}
+
+This section describes the two models from their code, as installed from PyPI, and from
+their authors' publications. Where a statement rests only on a publication, the text says so.
+
+\subsection{GLiNER2.5}
+\label{sec:gliner}
+
+GLiNER~\cite{gliner} turned named entity recognition into matching: a bidirectional encoder
+reads the entity types and the text together, and a span is labelled with a type when their
+representations agree. Because the types are part of the input, the model handles types it
+was never trained on. GLiNER2~\cite{gliner2} extended the idea to a multi-task \emph{schema}
+(entities, text classification, structured records and relations) served by one encoder.
+GLiNER2.5~\cite{gliner25}, released in August 2026 under the Apache-2.0 licence, keeps the
+schema interface and replaces the enumeration of every span up to a maximum width with
+\emph{boundary prediction}. For every schema query the model scores each token as a possible
+start, end and inside of a mention. A sparse proposer pairs the best starts and ends, with no
+limit on span length, and a reranking head scores the candidates from boundary evidence and
+span content. The work per query therefore grows linearly with the length of the text.
+
+Three extraction checkpoints are published: \code{gliner2.5-small-v1} (74M parameters,
+DeBERTa-v3-xsmall encoder), \code{gliner2.5-base-v1} (194M, DeBERTa-v3-base~\cite{debertav3})
+and \code{gliner2.5-multi-v1} (287M, mDeBERTa-v3-base)~\cite{gliner25card}; a separate
+GLiNER2.5-Decide family targets schema-defined decisions~\cite{glinerdecide}. This report uses
+the base and small checkpoints. Table~\ref{tab:components} breaks the base checkpoint down by
+component. The encoder holds 95\% of the weights, and half of those are the
+128,100-row token embedding matrix. The task heads together hold about 5\%, and the head that
+entity extraction uses, \code{boundary\_head}, holds less than 1\%.
+
+\input{\results/tables/components.tex}
+
+The \code{gliner2} package loads all three checkpoints with \code{AutoExtractor} and offers
+inference (\longcode{extract_entities}, \longcode{batch_extract_entities} and long-document
+variants), a trainer (\code{ExtractorTrainer} with \code{TrainingConfig}), and LoRA adapters
+through PEFT~\cite{peft} (\code{apply\_lora}, \code{load\_adapter})~\cite{gliner2code}. Training
+data are JSON records with the text and the expected output. Entities can be given as strings
+or, as here, with explicit character offsets. The model's \code{forward} takes a collated batch
+and returns a dictionary whose \code{total\_loss} sums about ten terms: start, end and inside
+marginals, pair and listwise reranking, proposal recall, consistency, abstention and
+count. The trainer also schedules three
+boundary-head settings over the run: the probability of injecting gold spans into the proposals (held at 1.0
+for the first 15\% of training, then lowered linearly to 0.25), a warm-up of the
+consistency loss, and an anneal of a soft-IoU term. Section~\ref{sec:loop} reproduces these
+schedules exactly.
+
+\subsection{Theta}
+\label{sec:theta}
+
+Theta~\cite{theta} is a conditional variational autoencoder~\cite{vae} over network weights,
+released by Weight Space Labs in December 2026 under the MIT licence in three sizes:
+theta-200M, theta-1B and theta-3B~\cite{thetahf}. The released inference code (package
+\code{wsl-theta}, import name \code{theta}) shows the following structure.
+
+\paragraph{Tokens and windows.} A state dict is cut into \emph{tokens} of 256 weights. Each
+floating-point tensor is flattened to a matrix with one row per output channel (vectors become
+a single row), and every row is cut into $\lceil c/256\rceil$ tokens, the last one zero-padded;
+tensors with at most two columns are packed densely instead. Each token carries its row and
+column index. The tokens of all tensors are concatenated in state-dict order and cut into
+\emph{windows} of 2,048 tokens (524,288 weights); the last window is padded.
+
+\paragraph{Encoder, latents and decoder.} Encoder and decoder are non-causal pre-norm
+transformers of equal size: $d=1024$ and 8 layers for theta-200M, $d=1536$ and 16 layers for
+theta-1B, $d=3072$ and 14 layers for theta-3B. Attention spans the whole window, with no mask
+for padding. The encoder maps every 256-weight token to a 128-dimensional latent, a
+compression of two. At inference the encoder returns the posterior mean. The decoder maps
+the latents of a window back to 256 weights per token.
+
+\paragraph{Conditioning.} Two signals condition the networks. \emph{LAPE}
+(language-augmented positional embedding) tells the model what each tensor is. It is the
+first 512 values of a Qwen3-Embedding-8B~\cite{qwen3emb} embedding of the string
+\code{name: <key>, shape: <shape>}, prefixed with an instruction. It is added to the
+sinusoidal row and column encodings of every token, in both encoder and decoder. A bundled store holds
+precomputed LAPE vectors for the tensor names in Theta's training population, so known
+architectures need no embedding model. A \emph{description} signal, an embedding of a text
+that describes the model, conditions every decoder block through adaptive layer
+norm~\cite{dit}. Training dropped the description for 10\% of the samples, and a learned null
+vector stands in when no description is given.
+
+\paragraph{Training, refinement and latent optimisation.} According to the release
+post~\cite{theta}, the checkpoints were trained on about 168 billion weight tokens from 50,000
+models, selected from more than 3.2 million on the Hugging Face Hub, with a reconstruction loss
+plus a small KL term. The post reports three uses. Mean-pooled latents embed models, and
+the nearest neighbour of a model comes from the same domain 94\% of the time.
+\emph{Refinement} runs ten Adam steps on the latents to reduce the decoded weights' relative
+error, which recovers a large part of the accuracy that plain reconstruction loses. Latent
+optimisation trains a network by Adam on the latents through the frozen decoder, with
+weights $w^0 + \Dec(\Z) - \Dec(\Z_0)$. On a 14,666-weight CIFAR-10 CNN trained from scratch,
+this reached the target accuracy in 2.1 to 2.8 times fewer steps than Adam on the weights.
+On a tiny ViT and an MLP the gain was between 1.0 and 1.24 times.
+The released notebooks implement all three~\cite{thetacode}.
+
+\subsection{Related Approaches}
+\label{sec:related}
+
+Theta belongs to a line of \emph{weight space learning} models that read or write the
+weights of other networks. SANE~\cite{sane} learns sequential, tokenised representations of
+weights for model analysis and generation. Graph hypernetworks such as GHN-3~\cite{ghn3}
+predict the parameters of unseen architectures, and NiNo~\cite{nino} speeds up training by
+predicting future parameters from past ones. Hypernetworks~\cite{hypernetworks} generate the
+weights of one network with another. Optimising a model through a fixed differentiable map
+from a smaller space connects to the observation that fine-tuning has a low \emph{intrinsic
+dimension}: a random low-dimensional subspace often suffices to reach most of the full
+fine-tuning accuracy~\cite{intrinsicdim,aghajanyan}. LoRA~\cite{lora} fixes that subspace to
+low-rank updates of each matrix. Theta replaces the random or low-rank map with a learned,
+nonlinear one that has seen many trained networks. Task arithmetic~\cite{taskarith} edits
+models by adding and subtracting weight differences. The anchored parameterisation of
+Section~\ref{sec:anchored} is a learned version of the same idea: it adds a decoded
+difference to the pretrained weights.

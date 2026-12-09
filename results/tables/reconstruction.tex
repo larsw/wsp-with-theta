@@ -1,0 +1,16 @@
+\begin{table}[tbp]
+\centering
+\caption{Theta's reconstruction of GLiNER2.5 and its effect on the scenario's test micro-F1. \emph{Err}: relative squared error $\lVert\hat w-w\rVert^2/\lVert w\rVert^2$ over all weights, in percent. The F1 columns replace one part of the extractor by its reconstruction and keep the rest: everything, the encoder, the embeddings, the boundary head (plain, then after 10 refinement steps on the head's own encoding), and the top encoder layer (plain, then refined). Preliminary: theta-200M and the small checkpoint only, two refinement steps instead of ten.}
+\label{tab:recon}
+\small
+\setlength{\tabcolsep}{3.6pt}
+\begin{tabular}{@{}llrrrrrrrrr@{}}
+\toprule
+ & & & & \multicolumn{7}{c}{Micro-F1 with this part reconstructed} \\
+\cmidrule(l){5-11}
+Model & Theta & Err & Original & All & Encoder & Embed. & Head & refined & Top layer & refined \\
+\midrule
+small & theta-200M & 28.2 & 37.6 & 1.2 & 0.3 & 5.0 & 1.6 & 15.6 & 5.9 & 0.2 \\
+\bottomrule
+\end{tabular}
+\end{table}

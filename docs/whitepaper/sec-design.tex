@@ -1,0 +1,190 @@
+% ====================================================================================
+\section{Design}
+\label{sec:design}
+
+The proof of concept has four parts: a scenario format, an anchored latent parameterisation of
+a chosen scope of extractor tensors, an efficient implementation of that parameterisation
+inside a training loop, and one loop that trains the latents or the standard alternatives on
+equal terms.
+
+\subsection{Scenarios}
+\label{sec:scenario}
+
+A scenario says what the extractor should do and shows it with data. It is a YAML file with a
+name, a free-text description, a map from the dataset's tag names to the natural-language
+entity types that go into the GLiNER2.5 schema, and a data source
+(Example~\ref{lst:scenario}). Two source kinds are implemented: CrossNER's Parquet files and
+JSONL files with character-offset entities, which is how a user brings their own data. Every
+split becomes a list of \code{gliner2} training records with explicit offsets. Each record lists
+every entity type, with an empty list for absent types, so that the model also learns from
+negatives.
+
+\begin{lstlisting}[language=yaml, caption={The scenario used in this report, \file{scenarios/crossner-ai.yaml} (abridged).}, label=lst:scenario]
+name: crossner-ai
+description: >
+  A GLiNER2.5 boundary extractor specialised to extract entities from AI research text ...
+source: {kind: crossner, path: data/crossner_ai}
+labels:                       # dataset tag -> entity type in the schema
+  algorithm: algorithm
+  metrics: metric
+  misc: miscellaneous
+  programlang: programming language
+  ...                         # 14 types in total
+\end{lstlisting}
+
+\subsection{The Anchored Latent Parameterisation}
+\label{sec:anchored}
+
+Let $w \in \R^{N}$ be the extractor's weights and $S$ a \emph{scope}, a subset of its tensors
+with $N_S$ weights in total; $w_S$ are the weights in the scope and $w_{\bar S}$ the rest. Theta's
+tokeniser $\tok$ turns $w_S$ into $K$ tokens, which form $W=\lceil K/2048\rceil$ windows.
+Write $\Enc$ and $\Dec$ for Theta's encoder and decoder, conditioned on the LAPE vectors of the
+tensors in $S$, and $\pi_S$ for the map from the decoder output $\R^{W\times 2048\times 256}$
+back to $\R^{N_S}$. Plain reconstruction is $\hat w_S = \pi_S(\Dec(\Enc(\tok(w_S))))$, and is
+lossy. Following Theta's training notebook~\cite{thetacode}, the proof of concept uses the
+\emph{anchored} parameterisation
+\begin{equation}
+  w_S(\Z) \;=\; w^0_S + \pi_S\bigl(\Dec(\Z)\bigr) - \pi_S\bigl(\Dec(\Z_0)\bigr),
+  \qquad \Z_0 = \Enc\bigl(\tok(w^0_S)\bigr),
+  \label{eq:anchored}
+\end{equation}
+with $\Z \in \R^{W \times 2048 \times 128}$. At $\Z = \Z_0$ the extractor is exactly the
+pretrained one, so the reconstruction error of Theta does not enter at all; only the
+\emph{changes} the decoder produces do. Adaptation minimises the extractor's training loss
+$\loss$ over the latents, with Theta and $w_{\bar S}$ frozen:
+\begin{equation}
+  \Z^\star = \argmin_{\Z}\; \loss\bigl(w_S(\Z),\, w^0_{\bar S};\ \text{scenario batch}\bigr).
+\end{equation}
+
+By the chain rule, with $J(\Z) = \partial\, \pi_S(\Dec(\Z)) / \partial \Z$,
+\begin{equation}
+  \nabla_{\Z}\loss = J(\Z)^{\top}\, \nabla_{w_S}\loss .
+  \label{eq:chain}
+\end{equation}
+For plain gradient descent with step size $\eta$, a latent step therefore changes the weights by
+$\Delta w_S \approx -\eta\, J J^{\top} \nabla_{w_S}\loss$. That is gradient descent in weight space
+with the preconditioner $J J^{\top}$, which is positive semi-definite and has rank at most
+$128\cdot 2048\cdot W \approx N_S/2$. Adam~\cite{adam} adds a diagonal rescaling in latent
+space between $J$ and $J^{\top}$. Two properties of $J$ matter here. Because attention spans
+the whole window, $J$ is dense within a window: one latent token moves the weights of every tensor in
+its window, and every tensor in the window contributes to the gradient of each latent token. Across windows, $J$ is block-diagonal.
+The hypothesis behind latent adaptation is that the decoder, having seen 50,000 trained
+networks, routes updates along directions that trained networks actually take, so that fewer
+steps or fewer examples are needed. The experiments test this hypothesis.
+
+\subsection{Choosing the Scope}
+\label{sec:scope}
+
+The scope decides both what can change and what latent adaptation costs, because every
+step decodes all $W$ windows of the scope. The proof of concept defines three scopes by
+tensor name: \code{head} (the boundary head), \code{head+top1} (also the last encoder
+layer) and \code{head+top2} (the last two). One refinement turned out to matter.
+For entity extraction, 30 of the 102 tensors in the boundary head never receive a
+gradient: they belong to the per-query pair scorer, which the shared candidate pool of the
+released checkpoints bypasses. In weight space such tensors simply stay put. In latent space they
+would not, because the decoder couples every tensor in a window, and a latent step would
+move them without any signal from the loss. The scope is therefore restricted to
+\emph{loss-active} tensors, those with a non-zero gradient on a probe batch of 16 scenario
+examples. The active boundary head of the base model has 1,156,163 weights in 6,074
+tokens, or three windows.
+
+Tokens are not aligned to tensors. A $768\times768$ projection alone needs 2,304 tokens, more
+than one window, and windows start wherever the previous one ended. Theta was also trained
+on windows of whole models, while a scope is tokenised on its own, so the neighbours of a tensor
+inside its window differ from those in training. The LAPE vectors are unaffected, because
+they depend only on a tensor's name and shape, and both GLiNER2.5 checkpoints are
+fully covered by the bundled store (Section~\ref{sec:res-recon}).
+
+\subsection{A Differentiable Detokeniser on the GPU}
+\label{sec:detok}
+
+The \code{theta} package turns decoder output back into a state dict on the CPU, with
+per-tensor loops and sorts. That is fine for a single reconstruction, but too slow and too
+memory-hungry for a training step. The proof of concept replaces it with a precomputed gather index. For a
+tensor $t$ flattened to $r\times c$ whose first token has global index $o_t$, the weight in
+row $i$ and column $j$ sits at the flat position
+\begin{equation}
+  \pi_t(i,j) = 256\,\bigl(o_t + i\,\lceil c/256\rceil + \lfloor j/256\rfloor\bigr) + (j \bmod 256)
+  \label{eq:index}
+\end{equation}
+of the stacked decoder output. For packed tensors ($c\le2$) the position is $256\,o_t + e$ for the
+$e$-th weight. Global token $k$ lies in window $\lfloor k/2048\rfloor$, so the windowing needs no
+further bookkeeping. The index is built once, and checked at start-up by gathering the
+tokenised original weights and comparing them bit for bit with the tensors. From then on,
+$w_S(\Z)$ costs one decoder pass and one gather on the GPU.
+
+\subsection{Backpropagation Through the Frozen Decoder}
+\label{sec:backprop}
+
+Keeping the decoder's activations for all windows of a scope is not affordable. One
+theta-200M window has eight layers of $2048\times1024$ activations, and a scope with
+two encoder layers has 32 windows. The proof of concept therefore checkpoints by
+hand~\cite{checkpointing}, splitting each step at the weights:
+
+\begin{enumerate}
+\item Decode all windows of $\Z$ without an autograd graph and gather $w_S(\Z)$
+  with~\eqref{eq:anchored}.
+\item Make these weights leaf tensors, substitute them into the extractor with
+  \longcode{torch.func.functional_call}, and run the extractor's forward and backward pass on
+  the batch. This yields $\nabla_{w_S}\loss$; the extractor's own parameters stay frozen.
+\item Scatter $\nabla_{w_S}\loss$ into token layout with the same index.
+\item For each chunk of windows, decode $\Z$ again with a graph and backpropagate the
+  scattered gradient of that chunk into $\Z$ (Equation~\ref{eq:chain}).
+\end{enumerate}
+
+Example~\ref{lst:step} shows the step as it appears in the training loop.
+
+\needspace{11\baselineskip}
+\begin{lstlisting}[caption={One latent training step (\file{src/wsp\_gliner/training.py}, abridged). \code{space} is a \code{ThetaLatentSpace} for the scope, \code{z} the trainable latents.}, label=lst:step]
+w = {name: t.requires_grad_() for name, t in space.weights(z).items()}   # step 1, no graph
+with torch.autocast("cuda", dtype=torch.bfloat16):
+    loss = functional_call(extractor, w, (batch,), strict=False)["total_loss"]
+loss.backward()                                                         # step 2: dL/dw
+space.backward(z, {name: t.grad for name, t in w.items()})              # steps 3-4: dL/dz
+torch.nn.utils.clip_grad_norm_([z], 1.0)
+optimizer.step()                                                        # Adam on z
+\end{lstlisting}
+
+Peak memory is one chunk of decoder activations plus the extractor's own step, and the
+price is one extra decoder pass per step. A step costs about four decoder forward passes
+over the scope (one in step 1, then one forward and one backward pass of about twice that
+cost in step 4), in addition to the extractor step itself.
+
+\subsection{Numerical Precision}
+\label{sec:precision}
+
+Fine-tuning moves weights by small amounts, and the anchored update in
+Equation~\eqref{eq:anchored} is a difference of two decoder outputs of much larger
+magnitude. Low-precision decoding can therefore swamp it. Table~\ref{tab:precision} measures
+this for a latent perturbation that moves the weights by about 2\%: TF32 matrix products
+distort the update by 9\%, bfloat16 autocast~\cite{bf16} by more than half. The experiments
+therefore decode in full FP32 by default, and use TF32 only where FP32 would take too long
+(the \code{head+top1} scope). The extractor itself runs under bfloat16 autocast in every
+method, as \code{gliner2}'s trainer does.
+
+\input{\results/tables/precision.tex}
+
+\subsection{One Training Loop for Every Method}
+\label{sec:loop}
+
+To compare adaptation methods fairly, \code{wsp\_gliner.training.run} trains each of them
+with the same loop. All methods see the same shuffled batches of eight records, use
+AdamW~\cite{adamw} with 10\% linear warm-up and linear decay, clip the gradient norm at 1.0,
+and apply the boundary-head schedules of \code{gliner2}'s trainer at each step
+(Section~\ref{sec:gliner}). They differ only in what the optimiser updates:
+
+\begin{description}[leftmargin=1.2em, labelindent=0pt, itemsep=0.25em]
+\item[\code{weights}] the weights of a scope, directly, with everything else frozen;
+\item[\code{latent}] the Theta latents of the same scope, through Equation~\eqref{eq:anchored};
+\item[\code{lora}] PEFT LoRA adapters of rank 8 ($\alpha=16$) on the encoder and all task heads,
+  through \code{gliner2}'s \code{apply\_lora};
+\item[\code{full}] every weight, with \code{gliner2}'s split learning rates for the encoder and the
+  heads.
+\end{description}
+
+The loop evaluates the validation split every 25 steps and keeps the weights with the best
+validation micro-F1, which are then scored on the test split. For the latent method,
+evaluation first writes $w_S(\Z)$ into the extractor, so inference runs the unmodified
+\code{gliner2} code. A latent run also saves its result as a small file: the latents and the
+names of the tensors in the scope. Together with the Theta checkpoint and the pretrained
+extractor that $w^0$ comes from, the file reproduces the adapted extractor.

@@ -1,0 +1,20 @@
+\begin{table}[htbp]
+\centering
+\caption{Weights of the GLiNER2.5 extraction checkpoints by component, counted from the released \code{model.safetensors}. Both encoders have 12 layers; the base layers are 768 wide, the small ones 384.}
+\label{tab:components}
+\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Component & \code{base-v1} & share & \code{small-v1} \\
+\midrule
+Embeddings (token, relative position, norms) & \num{98708736} & 51.0\% & \num{49354368} \\
+Encoder layers & \num{85054464} & 43.9\% & \num{21293568} \\
+Boundary head (entities, spans) & \num{1619986} & 0.8\% & \num{1051282} \\
+Classification head & \num{1182721} & 0.6\% & \num{296449} \\
+Relation scorer & \num{5906690} & 3.1\% & \num{1478786} \\
+Record decoder & \num{1108994} & 0.6\% & \num{407426} \\
+\midrule
+Total & \num{193581591} & 100\% & \num{73881879} \\
+\bottomrule
+\end{tabular}
+\end{table}
